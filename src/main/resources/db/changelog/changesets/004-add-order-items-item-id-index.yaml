@@ -1,0 +1,11 @@
+databaseChangeLog:
+  - changeSet:
+      id: 20261218-04
+      author: evgeniy
+      changes:
+        - createIndex:
+            indexName: idx_order_items_item_id
+            tableName: order_items
+            columns:
+              - column:
+                  name: item_id
