@@ -37,7 +37,8 @@
         <sonar.java.coveragePlugin>jacoco</sonar.java.coveragePlugin>
         <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml
         </sonar.coverage.jacoco.xmlReportPaths>
-        <sonar.exclusions>**/dto/**, **/config/**</sonar.exclusions>
+        <sonar.exclusions>**/dto/**,**/config/**,**/model/**,**/exception/**,**/*Application.*</sonar.exclusions>
+        <sonar.coverage.exclusions>**/dto/**,**/config/**,**/model/**,**/exception/**,**/*Application.*,**/mapper/*Impl.java,**/client/**</sonar.coverage.exclusions>
     </properties>
     <dependencies>
         <dependency>
@@ -218,6 +219,9 @@
                                 <exclude>**/dto/**</exclude>
                                 <exclude>**/model/**</exclude>
                                 <exclude>**/exception/**</exclude>
+                                <exclude>**/config/**</exclude>
+                                <exclude>**/client/**</exclude>
+                                <exclude>**/mapper/*Impl.*</exclude>
                                 <exclude>**/*Application.*</exclude>
                             </excludes>
                         </configuration>

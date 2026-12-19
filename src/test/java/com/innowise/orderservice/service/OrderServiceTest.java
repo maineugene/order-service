@@ -197,4 +197,48 @@ class OrderServiceTest {
 
         assertEquals(2L, result.userId());
     }
+
+    @Test
+    void createOrder_whenItemMissing_shouldThrowNotFound() {
+        OrderRequestDto request = new OrderRequestDto(1L, "NEW", List.of(new OrderItemRequestDto(99L, 1)));
+        Order order = Order.builder().userId(1L).status("NEW").orderItems(new ArrayList<>()).build();
+        OrderItem orderItem = new OrderItem();
+
+        when(orderMapper.toEntity(request)).thenReturn(order);
+        when(itemRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> orderService.createOrder(request, 1L, "ROLE_USER"));
+    }
+
+    @Test
+    void getOrders_forAdmin_shouldUseRequestedUserId() {
+        UserDto otherUser = new UserDto(2L, "o@example.com", "S", "N", null, true);
+        Order order = Order.builder().id(10L).userId(2L).status("NEW").totalPrice(new BigDecimal("5.00")).deleted(false).orderItems(new ArrayList<>()).build();
+        Page<Order> page = new PageImpl<>(List.of(order));
+        OrderResponseDto response = new OrderResponseDto(10L, 2L, "NEW", new BigDecimal("5.00"), otherUser, List.of());
+
+        when(orderRepository.findAll(any(Specification.class), any(PageRequest.class))).thenReturn(page);
+        when(userServiceClient.getUserById(2L)).thenReturn(otherUser);
+        when(orderMapper.toDto(order, otherUser)).thenReturn(response);
+
+        Page<OrderResponseDto> result = orderService.getOrders(2L, null, null, null, PageRequest.of(0, 10), 1L, "ROLE_ADMIN");
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals(2L, result.getContent().get(0).userId());
+    }
+
+    @Test
+    void getOrders_whenRolesNull_shouldTreatAsUser() {
+        Order order = Order.builder().id(10L).userId(1L).status("NEW").totalPrice(new BigDecimal("5.00")).deleted(false).orderItems(new ArrayList<>()).build();
+        Page<Order> page = new PageImpl<>(List.of(order));
+        OrderResponseDto response = new OrderResponseDto(10L, 1L, "NEW", new BigDecimal("5.00"), userDto, List.of());
+
+        when(orderRepository.findAll(any(Specification.class), any(PageRequest.class))).thenReturn(page);
+        when(userServiceClient.getUserById(1L)).thenReturn(userDto);
+        when(orderMapper.toDto(order, userDto)).thenReturn(response);
+
+        Page<OrderResponseDto> result = orderService.getOrders(null, null, null, null, PageRequest.of(0, 10), 1L, null);
+
+        assertEquals(1, result.getTotalElements());
+    }
 }
