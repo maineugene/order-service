@@ -32,7 +32,10 @@ public class OrderSpecification {
     }
 
     public static Specification<Order> notDeleted() {
-        return (root, query, cb) ->
-                cb.isFalse(root.get("deleted"));
+        return (root, query, cb) -> cb.isFalse(root.get("deleted"));
+    }
+
+    public static Specification<Order> hasUserId(Long userId) {
+        return (root, query, cb) -> userId == null ? cb.conjunction() : cb.equal(root.get("userId"), userId);
     }
 }

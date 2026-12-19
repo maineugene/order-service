@@ -5,3 +5,5 @@ databaseChangeLog:
       file: db/changelog/changesets/002-create-orders.yaml
   - include:
       file: db/changelog/changesets/003-create-order-items.yaml
+  - include:
+      file: db/changelog/changesets/004-add-order-items-item-id-index.yaml

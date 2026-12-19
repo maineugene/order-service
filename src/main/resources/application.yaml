@@ -1,3 +1,6 @@
+server:
+  port: ${SERVER_PORT:8083}
+
 spring:
   application:
     name: orderservice
@@ -8,10 +11,12 @@ spring:
     enabled: true
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: validate
+    open-in-view: false
+
 user-service:
-  url: http://user-service:8082
+  url: ${USER_SERVICE_URL:http://localhost:8082}
+
 ---
 spring:
   config:
@@ -22,6 +27,8 @@ spring:
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:root}
     driver-class-name: org.postgresql.Driver
+  jpa:
+    show-sql: true
 
 ---
 spring:

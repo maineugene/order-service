@@ -1,6 +1,9 @@
-/*
 package com.innowise.orderservice;
 
+import com.innowise.orderservice.model.Item;
+import com.innowise.orderservice.repository.ItemRepository;
+import com.innowise.orderservice.repository.OrderRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -14,71 +17,110 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.wiremock.integrations.testcontainers.WireMockContainer;
 
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "spring.cloud.bootstrap.enabled=true", // Разрешаем работу Spring Cloud в контексте тестов
-        "spring.cloud.config.enabled=false"    // Отключаем поиск внешнего Config Server (чтобы не стучался на :8888)
+        "spring.cloud.config.enabled=false"
 })
 @AutoConfigureMockMvc
 @Testcontainers
 class OrderServiceIntegrationTest {
 
-    // 1. Поднимаем базу данных PostgreSQL в контейнере
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine");
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
 
-    // 2. Поднимаем полноценный и изолированный WireMock сервер в контейнере
     @Container
     static WireMockContainer wiremock = new WireMockContainer("wiremock/wiremock:3.2.0-alpine");
 
     @Autowired
     private MockMvc mockMvc;
 
-    // 3. Переопределяем свойства приложения динамическими адресами из тестконтейнеров
+    @Autowired
+    private ItemRepository itemRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
+
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {
-        // Подставляем параметры подключения к тестовой БД
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
-
-        // Перенаправляем Feign клиент (User Service) на адрес поднятого WireMock контейнера
         registry.add("user-service.url", wiremock::getBaseUrl);
     }
 
-    @Test
-    void shouldFetchOrderWithEnrichedUserInfo() throws Exception {
-        // Шаг 1: Настраиваем WireMock. Если наш сервис пойдет в User Service по email, то получит этот JSON
-        wiremock.importStubMapping("""
+    @BeforeEach
+    void setUp() throws Exception {
+        orderRepository.deleteAll();
+        itemRepository.deleteAll();
+        itemRepository.save(Item.builder().name("Test item").price(new BigDecimal("10.50")).build());
+
+        String mapping = """
                 {
                   "request": {
                     "method": "GET",
-                    "urlPath": "/api/users",
-                    "queryParameters": {
-                      "email": { "equalTo": "test@user.com" }
-                    }
+                    "url": "/api/users/1"
                   },
                   "response": {
                     "status": 200,
                     "headers": { "Content-Type": "application/json" },
-                    "body": "{\\"id\\": 99, \\"email\\": \\"test@user.com\\", \\"name\\": \\"Евгений\\"}"
+                    "body": "{\\"id\\":1,\\"email\\":\\"test@user.com\\",\\"name\\":\\"Evgeniy\\",\\"surname\\":\\"Test\\",\\"birthDate\\":\\"2000-01-01\\",\\"active\\":true}"
                   }
                 }
-                """);
+                """;
 
-        // Шаг 2: Делаем запрос к нашему Order контроллеру (например, получение заказа с id = 1)
-        // Примечание: Убедитесь, что в базе есть заказ с id=1 (через liquibase скрипты или setup метод),
-        // либо отправьте POST запрос на создание перед этим GET запросом.
-        mockMvc.perform(get("/api/orders/1")
-                        .param("email", "test@user.com")
-                        .contentType(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk())
-                // Проверяем, что в ответе прилетели обогащенные данные пользователя от нашей заглушки WireMock
-                .andExpect(jsonPath("$.user.id").value(99))
-                .andExpect(jsonPath("$.user.name").value("Евгений"))
-                .andExpect(jsonPath("$.user.email").value("test@user.com"));
+        HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder()
+                        .uri(URI.create(wiremock.getBaseUrl() + "/__admin/mappings"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(mapping))
+                        .build(),
+                HttpResponse.BodyHandlers.discarding());
     }
-}*/
+
+    @Test
+    void shouldCreateAndGetOrderWithEnrichedUserInfo() throws Exception {
+        Long itemId = itemRepository.findAll().get(0).getId();
+
+        String createRequest = """
+                {
+                  "userId": 1,
+                  "status": "NEW",
+                  "orderItems": [
+                    {"itemId": %d, "quantity": 2}
+                  ]
+                }
+                """.formatted(itemId);
+
+        String response = mockMvc.perform(post("/api/orders")
+                        .header("X-User-Id", "1")
+                        .header("X-User-Roles", "ROLE_USER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createRequest))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.userId").value(1))
+                .andExpect(jsonPath("$.status").value("NEW"))
+                .andExpect(jsonPath("$.totalPrice").value(21.00))
+                .andExpect(jsonPath("$.user.id").value(1))
+                .andExpect(jsonPath("$.user.email").value("test@user.com"))
+                .andReturn().getResponse().getContentAsString();
+
+        String id = response.split("\"id\":")[1].split(",")[0];
+
+        mockMvc.perform(get("/api/orders/" + id)
+                        .header("X-User-Id", "1")
+                        .header("X-User-Roles", "ROLE_USER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(Integer.parseInt(id)))
+                .andExpect(jsonPath("$.user.name").value("Evgeniy"));
+    }
+}

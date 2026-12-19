@@ -3,15 +3,15 @@ services:
     image: postgres:16-alpine
     container_name: order-db
     environment:
-      POSTGRES_DB: order-db
+      POSTGRES_DB: order_db
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
-      - "5433:5432"
+      - "5434:5432"
     volumes:
       - order_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d order_db"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -20,11 +20,14 @@ services:
     build: .
     container_name: order-service
     ports:
-      - "8081:8081"
+      - "8083:8083"
     environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8083
       DB_URL: jdbc:postgresql://order-db:5432/order_db
       DB_USERNAME: postgres
       DB_PASSWORD: ${DB_PASSWORD}
+      USER_SERVICE_URL: ${USER_SERVICE_URL:http://user-service:8082}
     depends_on:
       order-db:
         condition: service_healthy

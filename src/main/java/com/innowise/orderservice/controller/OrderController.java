@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -32,32 +33,44 @@ public class OrderController {
     private final OrderService orderService;
 
     @PostMapping
-    public ResponseEntity<OrderResponseDto> create(@Valid @RequestBody OrderRequestDto dto, @RequestParam String email){
-        return new ResponseEntity<>(orderService.createOrder(dto, email), HttpStatus.CREATED);
+    public ResponseEntity<OrderResponseDto> create(@Valid @RequestBody OrderRequestDto dto,
+                                                   @RequestHeader("X-User-Id") Long userId,
+                                                   @RequestHeader(value = "X-User-Roles", required = false) String roles) {
+        return new ResponseEntity<>(orderService.createOrder(dto, userId, roles), HttpStatus.CREATED);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<OrderResponseDto> getById(@PathVariable Long id, @RequestParam String email) {
-        return ResponseEntity.ok(orderService.getOrderById(id, email));
+    public ResponseEntity<OrderResponseDto> getById(@PathVariable Long id,
+                                                    @RequestHeader("X-User-Id") Long userId,
+                                                    @RequestHeader(value = "X-User-Roles", required = false) String roles) {
+        return ResponseEntity.ok(orderService.getOrderById(id, userId, roles));
     }
 
     @GetMapping
     public ResponseEntity<Page<OrderResponseDto>> getAll(
+            @RequestParam(required = false) Long userId,
             @RequestParam(required = false) List<String> statuses,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
-            Pageable pageable) {
-        return ResponseEntity.ok(orderService.getOrders(statuses, from, to, pageable));
+            Pageable pageable,
+            @RequestHeader("X-User-Id") Long currentUserId,
+            @RequestHeader(value = "X-User-Roles", required = false) String roles) {
+        return ResponseEntity.ok(orderService.getOrders(userId, statuses, from, to, pageable, currentUserId, roles));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<OrderResponseDto> update(@PathVariable Long id, @Valid @RequestBody OrderRequestDto dto, @RequestParam String email) {
-        return ResponseEntity.ok(orderService.updateOrder(id, dto, email));
+    public ResponseEntity<OrderResponseDto> update(@PathVariable Long id,
+                                                   @Valid @RequestBody OrderRequestDto dto,
+                                                   @RequestHeader("X-User-Id") Long userId,
+                                                   @RequestHeader(value = "X-User-Roles", required = false) String roles) {
+        return ResponseEntity.ok(orderService.updateOrder(id, dto, userId, roles));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        orderService.deleteOrder(id);
+    public void delete(@PathVariable Long id,
+                       @RequestHeader("X-User-Id") Long userId,
+                       @RequestHeader(value = "X-User-Roles", required = false) String roles) {
+        orderService.deleteOrder(id, userId, roles);
     }
 }
